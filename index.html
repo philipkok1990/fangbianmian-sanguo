@@ -3,186 +3,150 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#3b2210" />
+  <meta name="theme-color" content="#321a0b" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>方便面三国 · 云端手机/网页复刻版</title>
+  <title>方便面三国 · 竖屏云端手游版</title>
   <link rel="stylesheet" href="css/style.css" />
 </head>
 <body>
-  <!-- 顶部状态栏（手机端自动双排紧凑布局） -->
-  <header id="topbar" class="topbar hidden">
-    <div class="topbar-row1">
-      <div class="topbar-left">
-        <div class="brand">🍜 方便面三国</div>
-        <span id="faction-badge" class="badge"></span>
-        <span id="lord-name" class="lord-name"></span>
-        <select id="city-select" class="city-select" title="切换城池"></select>
-        <span id="pop-badge" class="stat-pill" title="总人口">👥 0</span>
-      </div>
-
-      <div class="topbar-right">
-        <span id="star-buff-pill" class="buff-pill hidden">💎 星辰</span>
-        <div class="speed-group" title="时间流速">
-          <button class="speed-btn" data-speed="0">⏸</button>
-          <button class="speed-btn" data-speed="1">1x</button>
-          <button class="speed-btn" data-speed="5">5x</button>
-          <button class="speed-btn" data-speed="20">20x</button>
-          <button class="speed-btn" data-speed="60">60x</button>
+  <!-- 竖屏固定视口容器（手机100%满屏，电脑居中480px直屏，外层绝不滚动） -->
+  <div id="phone-frame" class="phone-frame">
+    <!-- 顶部紧凑 HUD -->
+    <header id="topbar" class="topbar hidden">
+      <div class="hud-row1">
+        <div class="hud-left">
+          <span id="faction-badge" class="badge">魏</span>
+          <span id="rank-badge" class="rank-pill">平民</span>
+          <select id="city-select" class="city-select" title="切换城池"></select>
         </div>
-        <button id="btn-save-modal" class="btn btn-sm cloud-btn">☁️ 云存档</button>
+        <div class="hud-right">
+          <span id="real-clock" class="clock-pill">00:00</span>
+          <button id="btn-quick-bag" class="hud-btn" style="background:#9a5b13;border-color:#e5b349">🎒背包</button>
+          <button id="btn-save-modal" class="hud-btn">☁️云档</button>
+        </div>
       </div>
-    </div>
 
-    <div class="topbar-res">
-      <div class="res-box" title="木材 (当前/上限 | 每小时产量)">
-        <span>🌲</span>
-        <strong id="res-wood">0</strong>
-        <small id="rate-wood">+0/时</small>
+      <div class="hud-res">
+        <div class="res-chip">
+          <span class="res-val"><span id="ico-wood"></span><strong id="res-wood">0</strong></span>
+          <small id="rate-wood">+0/时</small>
+        </div>
+        <div class="res-chip">
+          <span class="res-val"><span id="ico-iron"></span><strong id="res-iron">0</strong></span>
+          <small id="rate-iron">+0/时</small>
+        </div>
+        <div class="res-chip">
+          <span class="res-val"><span id="ico-food"></span><strong id="res-food">0</strong></span>
+          <small id="rate-food">+0/时</small>
+        </div>
+        <div class="res-chip">
+          <span class="res-val"><span id="ico-copper"></span><strong id="res-copper">0</strong></span>
+          <small id="pop-mini">👥0</small>
+        </div>
       </div>
-      <div class="res-box" title="铁矿 (当前/上限 | 每小时产量)">
-        <span>⛏️</span>
-        <strong id="res-iron">0</strong>
-        <small id="rate-iron">+0/时</small>
-      </div>
-      <div class="res-box" title="粮食 (净剩量=总产-人口-军队耗粮)">
-        <span>🌾</span>
-        <strong id="res-food">0</strong>
-        <small id="rate-food">+0/时</small>
-      </div>
-    </div>
-  </header>
 
-  <!-- 奇遇事件悬浮提醒条 -->
-  <div id="event-banner" class="event-banner hidden">
-    <span id="event-banner-text">✨ 天下奇遇触发！</span>
-    <button id="btn-open-event" class="btn btn-primary btn-sm">立即查看</button>
-  </div>
-
-  <!-- 主布局 -->
-  <div id="app-shell" class="app-shell hidden">
-    <!-- 桌面端左侧导航 -->
-    <nav class="sidebar">
-      <button class="nav-btn active" data-tab="outer">🌾 城外资源</button>
-      <button class="nav-btn" data-tab="inner">🏛️ 城内建筑</button>
-      <button class="nav-btn" data-tab="military">⚔️ 军事征兵</button>
-      <button class="nav-btn" data-tab="generals">🎖️ 武将配种</button>
-      <button class="nav-btn" data-tab="smith">⚒️ 铁匠炼化</button>
-      <button class="nav-btn" data-tab="bandits">🏔️ 刷山寨</button>
-      <button class="nav-btn" data-tab="npcs">🤝 诸侯NPC</button>
-      <button class="nav-btn" data-tab="quests">🎁 发展基金 <span id="quest-dot-pc" class="dot hidden"></span></button>
-      <button class="nav-btn" data-tab="world">🗺️ 名城天下</button>
-      <button class="nav-btn" data-tab="treasury">💎 宝库市场</button>
-      <button class="nav-btn" data-tab="rank">🏆 英雄榜</button>
-      <button class="nav-btn" data-tab="logs">📜 军情战报</button>
-
-      <div class="sidebar-status">
-        <div class="mini-title">📌 当前队列</div>
-        <div id="sidebar-queues" class="mini-queues"></div>
+      <!-- 实时提醒条 -->
+      <div id="status-strip" class="status-strip">
+        <span id="strip-queue" class="strip-item" title="点击查看全部队列">📌 空闲中</span>
+        <div class="strip-actions">
+          <button id="btn-gift-pill" class="strip-pill gift hidden">🎁礼包</button>
+          <button id="btn-policy-pill" class="strip-pill gold hidden">📜国策</button>
+          <button id="btn-raid-alert" class="strip-pill danger hidden">🚨敌袭</button>
+          <button id="btn-open-event" class="strip-pill gold hidden">✨奇遇</button>
+          <span id="beauty-buff-pill" class="strip-pill rose hidden">💃倾城</span>
+          <span id="star-buff-pill" class="strip-pill purple hidden">💎星辰</span>
+        </div>
       </div>
+
+      <!-- 主线任务一条龙指引条 -->
+      <div id="story-bar" class="story-bar hidden">
+        <span id="story-text" class="story-text">📌 主线加载中...</span>
+        <button id="btn-story-act" class="story-btn">前往</button>
+      </div>
+    </header>
+
+    <!-- 二级分段快捷栏 -->
+    <div id="subnav" class="subnav hidden"></div>
+
+    <!-- 主舞台区（免滚动单屏紧凑排版） -->
+    <main id="main-stage" class="main-stage hidden"></main>
+
+    <!-- 底部常驻 6 大高频触控键钮 -->
+    <nav id="bottom-nav" class="bottom-nav hidden">
+      <button class="bnav-btn active" data-tab="city">
+        <span class="bnav-ico">🏯</span><span class="bnav-txt">城池</span>
+      </button>
+      <button class="bnav-btn" data-tab="military">
+        <span class="bnav-ico">⚔️</span><span class="bnav-txt">军事</span>
+      </button>
+      <button class="bnav-btn" data-tab="bandits">
+        <span class="bnav-ico">🏔️</span><span class="bnav-txt">刷山</span>
+      </button>
+      <button class="bnav-btn" data-tab="generals">
+        <span class="bnav-ico">🎖️</span><span class="bnav-txt">武将</span>
+      </button>
+      <button class="bnav-btn" data-tab="jianghu">
+        <span class="bnav-ico">🤝</span><span class="bnav-txt">江湖</span>
+      </button>
+      <button class="bnav-btn" data-tab="more">
+        <span class="bnav-ico">🎁</span><span class="bnav-txt">霸业</span>
+        <span id="quest-dot" class="dot hidden"></span>
+      </button>
     </nav>
-
-    <!-- 主内容区 -->
-    <main id="main-content" class="main-content"></main>
   </div>
 
-  <!-- 手机端底部固定导航栏 -->
-  <nav id="mobile-nav" class="mobile-nav hidden">
-    <button class="mnav-btn active" data-mtab="outer">
-      <span>🏯</span><small>城池</small>
-    </button>
-    <button class="mnav-btn" data-mtab="military">
-      <span>⚔️</span><small>征兵</small>
-    </button>
-    <button class="mnav-btn" data-mtab="bandits">
-      <span>🏔️</span><small>刷山</small>
-    </button>
-    <button class="mnav-btn" data-mtab="npcs">
-      <span>🤝</span><small>NPC</small>
-    </button>
-    <button class="mnav-btn" data-mtab="more">
-      <span>☰</span><small>更多</small>
-      <span id="quest-dot-mb" class="dot hidden"></span>
-    </button>
-  </nav>
-
-  <!-- 手机端“更多”抽屉菜单 -->
-  <div id="more-drawer" class="overlay hidden">
-    <div class="more-sheet">
-      <div class="modal-header">
-        <h3>☰ 更多功能与队列</h3>
-        <button id="more-close" class="btn-icon">✕</button>
-      </div>
-      <div class="more-grid">
-        <button class="more-item" data-tab="outer">🌾 城外资源</button>
-        <button class="more-item" data-tab="inner">🏛️ 城内建筑</button>
-        <button class="more-item" data-tab="generals">🎖️ 武将配种</button>
-        <button class="more-item" data-tab="smith">⚒️ 铁匠炼化</button>
-        <button class="more-item" data-tab="quests">🎁 发展基金</button>
-        <button class="more-item" data-tab="world">🗺️ 名城天下</button>
-        <button class="more-item" data-tab="treasury">💎 宝库市场</button>
-        <button class="more-item" data-tab="rank">🏆 英雄榜</button>
-        <button class="more-item" data-tab="logs">📜 军情战报</button>
-      </div>
-      <div style="margin-top:12px">
-        <div class="mini-title">📌 当前进行中的队列</div>
-        <div id="mobile-queues" class="mini-queues"></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- 新手选国 / 云端登录开局弹窗 -->
+  <!-- 登录 / 注册弹窗（数据直连 Turso 数据库） -->
   <div id="setup-overlay" class="overlay hidden">
-    <div class="modal modal-lg">
-      <h2>🍜 《方便面三国》云端手机版</h2>
-      <p class="muted">支持 Turso 云端自动存读档（电脑与手机无缝同步）· 经典刷山寨 · 武将配种 · 装备炼化转移 · 诸侯 NPC 互动</p>
+    <div class="modal">
+      <h2 style="text-align:center;color:#5b2610">🍜 方便面三国 · 竖屏云端版</h2>
+      <p class="muted" style="text-align:center;margin:4px 0 10px">账号数据直存 Turso 数据库 · 电脑手机无缝同步</p>
 
-      <div class="setup-tabs">
-        <button class="btn btn-primary btn-sm" id="tab-new-lord">🚩 新建霸业</button>
-        <button class="btn btn-sm" id="tab-cloud-login">☁️ 已有云端账号登录</button>
+      <div class="seg-row">
+        <button class="btn btn-primary btn-sm" id="tab-cloud-login" style="flex:1">🔑 账号登入</button>
+        <button class="btn btn-sm" id="tab-new-lord" style="flex:1">📝 注册新账号</button>
       </div>
 
-      <div id="panel-new-lord">
+      <!-- 登入面板（默认展示，预设默认体验账号 loong424 / 123456） -->
+      <div id="panel-cloud-login" style="margin-top:8px">
         <div class="form-row">
-          <label>主公名号：</label>
-          <input id="input-lord-name" type="text" value="泡面霸王" maxlength="12" />
+          <input id="login-acc" type="text" value="loong424" placeholder="输入账号 (如 loong424)" maxlength="24" style="flex:1" />
         </div>
         <div class="form-row">
-          <label>云端账号(选填，方便手机同步)：</label>
-          <input id="input-cloud-acc" type="text" placeholder="如 philip88" maxlength="24" />
-          <input id="input-cloud-pin" type="password" placeholder="密码/PIN(≥3位)" maxlength="20" />
+          <input id="login-pin" type="password" value="123456" placeholder="输入密码" maxlength="24" style="flex:1" />
+        </div>
+        <p class="muted" style="margin:4px 0 8px">默认 1 号账号：<strong>loong424</strong> / 密码 <strong>123456</strong></p>
+        <div class="modal-actions">
+          <button id="btn-do-cloud-login" class="btn btn-primary" style="flex:1">🔑 立即登入游戏</button>
+          <button id="btn-import-on-start" class="btn btn-sm">📥 存档码</button>
+        </div>
+      </div>
+
+      <!-- 注册面板 -->
+      <div id="panel-new-lord" class="hidden" style="margin-top:8px">
+        <div class="form-row">
+          <input id="input-cloud-acc" type="text" placeholder="设置登录账号(3-24位字母数字)" maxlength="24" style="flex:1" />
+        </div>
+        <div class="form-row">
+          <input id="input-cloud-pin" type="password" placeholder="设置密码(至少4位)" maxlength="24" style="flex:1" />
+          <input id="input-cloud-pin2" type="password" placeholder="确认密码" maxlength="24" style="flex:1" />
+        </div>
+        <div class="form-row">
+          <input id="input-lord-name" type="text" value="泡面霸王" maxlength="12" placeholder="游戏内主公名号" style="flex:1" />
         </div>
         <div class="faction-grid" id="faction-picker"></div>
         <div class="modal-actions">
-          <button id="btn-start-game" class="btn btn-primary btn-lg">🚩 立国起兵</button>
-          <button id="btn-import-on-start" class="btn">📥 存档码导入</button>
-        </div>
-      </div>
-
-      <div id="panel-cloud-login" class="hidden" style="margin-top:12px">
-        <div class="box">
-          <h3>☁️ 从 Turso 云端恢复您的城池</h3>
-          <div class="form-row">
-            <label>云端账号：</label>
-            <input id="login-acc" type="text" placeholder="输入注册时的账号" />
-          </div>
-          <div class="form-row">
-            <label>密码/PIN：</label>
-            <input id="login-pin" type="password" placeholder="输入密码" />
-          </div>
-          <div class="modal-actions">
-            <button id="btn-do-cloud-login" class="btn btn-primary btn-lg">☁️ 立即云端读档</button>
-          </div>
+          <button id="btn-start-game" class="btn btn-primary" style="flex:1">🚩 注册并立国起兵</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- 通用弹窗 -->
+  <!-- 底部弹出操作卡片（点建筑/点资源田/点NPC/穿装备/运输/云存档） -->
   <div id="modal-overlay" class="overlay hidden">
-    <div class="modal" id="modal-box">
+    <div class="sheet" id="modal-box">
       <div class="modal-header">
-        <h3 id="modal-title">提示</h3>
+        <h3 id="modal-title">操作</h3>
         <button id="modal-close" class="btn-icon">✕</button>
       </div>
       <div id="modal-body" class="modal-body"></div>
@@ -193,6 +157,8 @@
   <div id="toast-container" class="toast-container"></div>
 
   <script src="js/data.js"></script>
+  <script src="js/content_ext.js"></script>
+  <script src="js/icons.js"></script>
   <script src="js/cloud.js"></script>
   <script src="js/state.js"></script>
   <script src="js/engine.js"></script>
