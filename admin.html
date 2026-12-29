@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>方便面三国 · GM 管理后台</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: "Microsoft YaHei", system-ui, sans-serif; background: #1c120a; color: #f7ecda; padding: 14px; font-size: 13px; }
+    .wrap { max-width: 960px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .card { background: #2b1b10; border: 1px solid #754c24; border-radius: 10px; padding: 14px; }
+    h1, h2, h3 { color: #ffd97d; margin-bottom: 8px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 6px 0; }
+    input, select { background: #190f08; color: #fff4df; border: 1px solid #8c5a2b; border-radius: 6px; padding: 6px 8px; font-size: 13px; }
+    .btn { padding: 7px 12px; border-radius: 6px; border: 1px solid #c99438; background: #5a3418; color: #ffe7a8; font-weight: 700; cursor: pointer; }
+    .btn-primary { background: #b03024; border-color: #e06a5e; color: #fff; }
+    .btn-good { background: #22783e; border-color: #5bc77f; color: #fff; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+    .sub-card { background: #21140b; border: 1px solid #59381c; border-radius: 8px; padding: 8px; }
+    .hidden { display: none !important; }
+    .muted { color: #bda588; font-size: 12px; }
+    a { color: #ffd97d; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="row" style="justify-content:space-between">
+      <h1>🛠️ 方便面三国 · GM 管理控制台</h1>
+      <a href="index.html">← 返回游戏</a>
+    </div>
+
+    <!-- 登录验证 -->
+    <div id="login-card" class="card">
+      <h3>🔐 GM 密码验证</h3>
+      <p class="muted">默认密码：<code>admin888</code>（可在 admin.html 源码中修改）</p>
+      <div class="row">
+        <input id="gm-pass" type="password" placeholder="输入 GM 密码" value="admin888" />
+        <button class="btn btn-primary" id="btn-gm-login">进入控制台</button>
+      </div>
+    </div>
+
+    <!-- 主控制台 -->
+    <div id="gm-panel" class="hidden" style="display:flex;flex-direction:column;gap:12px">
+      <!-- 1. 选择玩家源 -->
+      <div class="card">
+        <h3>1. 选择要调整的玩家存档（支持 Turso 云端 + 当前本地）</h3>
+        <div class="row">
+          <button class="btn btn-good" id="btn-load-local">📱 读取当前本地存档</button>
+          <button class="btn btn-primary" id="btn-fetch-turso">☁️ 刷新 Turso 云端玩家列表</button>
+          <select id="player-select" style="min-width:220px"><option value="">-- 请选择云端玩家 --</option></select>
+          <button class="btn" id="btn-load-selected">加载该玩家</button>
+        </div>
+        <div id="gm-status" class="muted">尚未加载玩家存档</div>
+      </div>
+
+      <!-- 2. 主公基础、城池资源与一键秒队列 -->
+      <div id="editor-area" class="hidden" style="display:flex;flex-direction:column;gap:12px">
+        <div class="card">
+          <h3>2. 主公属性（爵位 / 名声 / 人口可直接修改）& 城池资源</h3>
+          <div class="row">
+            <label>主公名:</label><input id="ed-name" style="width:105px" />
+            <label>铜钱:</label><input id="ed-copper" type="number" style="width:90px" />
+            <label>名声(声望):</label><input id="ed-fame" type="number" style="width:90px" />
+            <label>总人口:</label><input id="ed-pop" type="number" style="width:85px" />
+            <label>爵位:</label><select id="ed-rank"></select>
+          </div>
+          <div class="row">
+            <label>编辑城池:</label><select id="ed-city"></select>
+            <label>🌲木:</label><input id="ed-wood" type="number" style="width:90px" />
+            <label>⛏️铁:</label><input id="ed-iron" type="number" style="width:90px" />
+            <label>🌾粮:</label><input id="ed-food" type="number" style="width:90px" />
+          </div>
+          <div class="row">
+            <button class="btn btn-good" id="btn-fill-warehouse">📦 一键填满本城仓库资源</button>
+            <button class="btn btn-good" id="btn-finish-all">⚡ 一键秒完本城所有队列</button>
+            <button class="btn" id="btn-add-troops">⚔️ 已解锁兵种 +100</button>
+            <button class="btn" id="btn-max-buildings">🏛️ 全部建筑+资源田 +1级</button>
+            <button class="btn btn-primary" id="btn-full-buildings">🔥 全部建筑+资源田一键满级</button>
+          </div>
+          <div class="row" style="margin-top:8px;padding-top:8px;border-top:1px dashed #6b3c1b">
+            <strong>⚠️ 人物资料重置与删除：</strong>
+            <button class="btn" style="background:#7a4e12;color:#ffe7a8" id="btn-reset-zero">🔄 设置该人物从 0 开始</button>
+            <button class="btn btn-primary" style="background:#8a120a" id="btn-delete-player">🗑️ 永久删除该人物资料</button>
+          </div>
+        </div>
+
+        <!-- 3. 道具数量 & 快捷发放资源包 & 自定义神装 -->
+        <div class="card">
+          <h3>3. 快捷发放道具/资源包 & 自定义神装</h3>
+          <div class="row" style="margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid #59381c">
+            <strong>⚡ 一键快捷发放：</strong>
+            <button class="btn btn-good" data-qgrant="res_pack:10">+10 军需资源包</button>
+            <button class="btn btn-good" data-qgrant="food_bag:10">+10 丰收军粮袋</button>
+            <button class="btn btn-good" data-qgrant="build_queue_card:3">+3 工匠队列令</button>
+            <button class="btn btn-good" data-qgrant="speed_15m:10">+10 鲁班加速符</button>
+            <button class="btn btn-good" data-qgrant="speed_1h:10">+10 急造令(1时)</button>
+            <button class="btn btn-good" data-qgrant="speed_instant:5">+5 神工秒建令</button>
+            <button class="btn btn-primary" id="btn-grant-bundle">🎁 发放全套土豪大礼包</button>
+          </div>
+          <div id="ed-items" class="grid"></div>
+          <div class="row" style="margin-top:10px;padding-top:10px;border-top:1px solid #59381c">
+            <strong>🎁 发放自定义神装：</strong>
+            <select id="eq-slot"><option value="weapon">武器</option><option value="armor">防具</option><option value="horse">坐骑</option></select>
+            <select id="eq-tier"><option value="1">1阶</option><option value="2">2阶</option><option value="3">3阶</option><option value="4" selected>4阶绝世</option></select>
+            <select id="eq-refine"><option value="0">0炼</option><option value="1">1炼</option><option value="2">2炼</option><option value="3">3炼</option><option value="4">4炼</option><option value="5">5炼</option><option value="6" selected>6炼(+60%)</option></select>
+            <button class="btn btn-primary" id="btn-grant-eq">发入背包</button>
+          </div>
+        </div>
+
+        <!-- 4. 英雄/武将属性编辑器 & 空降历史名将 -->
+        <div class="card">
+          <h3>4. 武将属性编辑器 & 空降历史名将</h3>
+          <div class="row">
+            <label>空降名将:</label>
+            <select id="famous-select"></select>
+            <button class="btn btn-good" id="btn-summon-famous">✨ 立刻空降麾下</button>
+          </div>
+          <div id="ed-generals" class="grid" style="grid-template-columns:repeat(auto-fill,minmax(270px,1fr));margin-top:8px"></div>
+        </div>
+
+        <!-- 5. 保存写回 -->
+        <div class="card">
+          <div class="row" style="justify-content:space-between">
+            <span class="muted">修改完成后点击保存，手机刷新网页立刻生效！</span>
+            <button class="btn btn-primary" id="btn-save-changes" style="padding:10px 24px;font-size:15px">💾 保存修改并写回数据库</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/data.js"></script>
+  <script src="js/content_ext.js"></script>
+  <script src="js/icons.js"></script>
+  <script src="js/cloud.js"></script>
+  <script src="js/state.js"></script>
+  <script>
+    (function () {
+      const GM_PASS = 'admin888';
+      const D = window.FM.DATA;
+      const S = window.FM.STATE;
+      const C = window.FM.CLOUD;
+
+      let targetMode = null; // 'local' | 'turso'
+      let targetAccount = null;
+      let targetState = null;
+      let cloudRows = [];
+      let activeCityIdx = 0;
+
+      const $ = id => document.getElementById(id);
+
+      $('btn-gm-login').onclick = () => {
+        if ($('gm-pass').value !== GM_PASS) return alert('GM 密码错误');
+        $('login-card').classList.add('hidden');
+        $('gm-panel').classList.remove('hidden');
+        $('ed-rank').innerHTML = D.RANKS.map(r => `<option value="${r.lv}">${r.lv} - ${r.name}</option>`).join('');
+        $('famous-select').innerHTML = D.FAMOUS_GENERALS.map((g, i) => `<option value="${i}">${g.name} (★${g.stars} 成长${g.growth})</option>`).join('');
+      };
+
+      $('btn-load-local').onclick = () => {
+        const st = S.load();
+        if (!st) return alert('当前浏览器无本地存档');
+        targetMode = 'local';
+        targetAccount = null;
+        targetState = JSON.parse(JSON.stringify(st));
+        activeCityIdx = 0;
+        renderEditor();
+      };
+
+      $('btn-fetch-turso').onclick = async () => {
+        $('gm-status').textContent = '正在拉取 Turso 云端玩家列表...';
+        const res = await C.adminListAllSaves();
+        if (!res.ok) return $('gm-status').textContent = '拉取失败：' + res.msg;
+        cloudRows = res.rows;
+        $('player-select').innerHTML = cloudRows.length
+          ? cloudRows.map(r => `<option value="${r.account}">${r.account} (${r.lord_name} · 👥${r.total_pop})</option>`).join('')
+          : '<option value="">云端暂无玩家</option>';
+        $('gm-status').textContent = `已拉取 ${cloudRows.length} 个云端存档`;
+      };
+
+      $('btn-load-selected').onclick = () => {
+        const acc = $('player-select').value;
+        const row = cloudRows.find(r => r.account === acc);
+        if (!row) return alert('请先选择云端玩家');
+        targetMode = 'turso';
+        targetAccount = acc;
+        targetState = S.ensureDefaults(JSON.parse(row.save_json));
+        activeCityIdx = 0;
+        renderEditor();
+      };
+
+      function renderEditor() {
+        $('editor-area').classList.remove('hidden');
+        $('gm-status').textContent = targetMode === 'turso' ? `当前编辑：Turso 云端账号【${targetAccount}】` : '当前编辑：本机 localStorage 存档';
+
+        $('ed-name').value = targetState.lordName;
+        $('ed-copper').value = Math.floor(targetState.copper || 0);
+        $('ed-fame').value = Math.floor(targetState.fame || 0);
+        $('ed-rank').value = targetState.rankLv || 0;
+        const naturalPop = targetState.cities.reduce((sum, c) => sum + S.getCityPop(c), 0);
+        $('ed-pop').value = Math.max(0, naturalPop + (targetState.popBonus || 0));
+
+        $('ed-city').innerHTML = targetState.cities.map((c, i) => `<option value="${i}" ${i === activeCityIdx ? 'selected' : ''}>${c.name}</option>`).join('');
+        syncCityInputs();
+
+        const catLabel = { equip: '⚔️装备', medicine: '💊药品', resource: '📦资源包' };
+        $('ed-items').innerHTML = Object.values(D.ITEMS).map(it => `
+          <div class="sub-card">
+            <div style="display:flex;align-items:center;gap:6px">
+              <span style="width:22px;height:22px;display:inline-block">${window.FM.ICONS.item(it.id)}</span>
+              <span>${it.name} <small class="muted">[${catLabel[it.cat] || ''}]</small></span>
+            </div>
+            <input type="number" min="0" data-item="${it.id}" value="${targetState.items[it.id] || 0}" style="width:100%;margin-top:4px" />
+          </div>
+        `).join('');
+
+        $('ed-generals').innerHTML = targetState.generals.map((g, idx) => `
+          <div class="sub-card">
+            <div style="font-weight:700;color:#ffe7a8;margin-bottom:4px">${g.name} (${g.gender})</div>
+            <div class="row">
+              Lv<input type="number" data-g="${idx}" data-k="level" value="${g.level}" style="width:54px" />
+              ★<input type="number" data-g="${idx}" data-k="stars" value="${g.stars}" style="width:48px" />
+              成长<input type="number" step="0.1" data-g="${idx}" data-k="growth" value="${g.growth}" style="width:56px" />
+            </div>
+            <div class="row">
+              攻<input type="number" data-g="${idx}" data-k="atk" value="${g.atk}" style="width:54px" />
+              防<input type="number" data-g="${idx}" data-k="def" value="${g.def}" style="width:54px" />
+              智<input type="number" data-g="${idx}" data-k="intel" value="${g.intel}" style="width:54px" />
+            </div>
+            <div class="row">
+              体<input type="number" data-g="${idx}" data-k="stamina" value="${Math.floor(g.stamina)}" style="width:54px" />
+              忠<input type="number" data-g="${idx}" data-k="loyalty" value="${g.loyalty}" style="width:54px" />
+            </div>
+          </div>
+        `).join('');
+      }
+
+      function syncCityInputs() {
+        const c = targetState.cities[activeCityIdx] || targetState.cities[0];
+        $('ed-wood').value = Math.floor(c.res.wood);
+        $('ed-iron').value = Math.floor(c.res.iron);
+        $('ed-food').value = Math.floor(c.res.food);
+      }
+
+      function collectEditorIntoState() {
+        targetState.lordName = $('ed-name').value.trim() || targetState.lordName;
+        targetState.copper = Number($('ed-copper').value) || 0;
+        targetState.fame = Number($('ed-fame').value) || 0;
+        targetState.rankLv = Number($('ed-rank').value) || 0;
+        const naturalPop = targetState.cities.reduce((sum, c) => sum + S.getCityPop(c), 0);
+        const desiredPop = Math.max(0, Math.floor(Number($('ed-pop').value) || 0));
+        targetState.popBonus = desiredPop - naturalPop;
+
+        const c = targetState.cities[activeCityIdx] || targetState.cities[0];
+        c.res.wood = Number($('ed-wood').value) || 0;
+        c.res.iron = Number($('ed-iron').value) || 0;
+        c.res.food = Number($('ed-food').value) || 0;
+
+        document.querySelectorAll('[data-item]').forEach(inp => {
+          targetState.items[inp.dataset.item] = Math.max(0, Math.floor(Number(inp.value) || 0));
+        });
+        document.querySelectorAll('[data-g]').forEach(inp => {
+          const g = targetState.generals[Number(inp.dataset.g)];
+          if (g) g[inp.dataset.k] = Number(inp.value) || 0;
+        });
+      }
+
+      $('ed-city').onchange = () => { collectEditorIntoState(); activeCityIdx = Number($('ed-city').value); syncCityInputs(); };
+
+      $('btn-fill-warehouse').onclick = () => {
+        collectEditorIntoState();
+        const c = targetState.cities[activeCityIdx];
+        const cap = S.getWarehouseCap(c);
+        c.res.wood = cap;
+        c.res.iron = cap;
+        c.res.food = cap;
+        syncCityInputs();
+        alert(`📦 已将【${c.name}】木/铁/粮一键填满至仓库上限（各 ${cap.toLocaleString('zh-CN')}）！请点击底部保存。`);
+      };
+
+      $('btn-finish-all').onclick = () => {
+        collectEditorIntoState();
+        const now = Date.now() - 1000;
+        const c = targetState.cities[activeCityIdx];
+        c.buildQueue.forEach(q => { q.finishAt = now; });
+        c.trainQueue.forEach(q => { q.nextTickAt = now - 3600000; });
+        targetState.marches.forEach(m => { m.finishAt = now; });
+        targetState.transports.forEach(t => { t.finishAt = now; });
+        alert('已标记所有队列立刻完工！点击底部【保存】后回游戏即可瞬间结算！');
+      };
+
+      $('btn-add-troops').onclick = () => {
+        collectEditorIntoState();
+        const c = targetState.cities[activeCityIdx];
+        targetState.researchedUnits.forEach(u => { c.troops[u] = (c.troops[u] || 0) + 100; });
+        alert('本城全部已解锁兵种各 +100！请点击底部保存。');
+      };
+
+      $('btn-max-buildings').onclick = () => {
+        collectEditorIntoState();
+        const c = targetState.cities[activeCityIdx];
+        Object.keys(c.buildings).forEach(k => {
+          const cap = Math.min(c.maxBuildLv || 21, (D.BUILDINGS[k] && D.BUILDINGS[k].maxLevel) || 21);
+          c.buildings[k] = Math.min(cap, (c.buildings[k] || 1) + 1);
+        });
+        c.fields.forEach(f => {
+          f.level = Math.min(c.maxBuildLv || 21, (f.level || 1) + 1);
+        });
+        alert('🏛️ 本城所有内城建筑 + 城外资源田已全部 +1 级！请点击底部保存。');
+      };
+
+      $('btn-full-buildings').onclick = () => {
+        collectEditorIntoState();
+        const c = targetState.cities[activeCityIdx];
+        Object.keys(c.buildings).forEach(k => {
+          const cap = Math.min(c.maxBuildLv || 21, (D.BUILDINGS[k] && D.BUILDINGS[k].maxLevel) || 21);
+          c.buildings[k] = cap;
+        });
+        c.fields.forEach(f => {
+          f.level = c.maxBuildLv || 21;
+        });
+        alert(`🔥 本城所有内城建筑 + 城外资源田已一键升至满级（Lv.${c.maxBuildLv || 21}）！请点击底部保存。`);
+      };
+
+      document.querySelectorAll('[data-qgrant]').forEach(btn => {
+        btn.onclick = () => {
+          collectEditorIntoState();
+          const [itemId, amt] = btn.dataset.qgrant.split(':');
+          targetState.items[itemId] = (targetState.items[itemId] || 0) + Number(amt);
+          renderEditor();
+          alert(`已添加 ${D.ITEMS[itemId].name} ×${amt}！请点击底部【保存】生效。`);
+        };
+      });
+
+      $('btn-grant-bundle').onclick = () => {
+        collectEditorIntoState();
+        Object.keys(D.ITEMS).forEach(k => { targetState.items[k] = (targetState.items[k] || 0) + 10; });
+        targetState.copper += 10000;
+        renderEditor();
+        alert('🎁 已发放全套道具与资源包各 +10 + 铜钱 +10000！请点击底部【保存】生效。');
+      };
+
+      $('btn-grant-eq').onclick = () => {
+        collectEditorIntoState();
+        const eq = S.createEquip(Number($('eq-tier').value), $('eq-slot').value, Number($('eq-refine').value));
+        targetState.equips.push(eq);
+        alert(`已发放【${eq.refine}炼 ${eq.name}】至背包！请点击底部保存。`);
+      };
+
+      $('btn-summon-famous').onclick = () => {
+        collectEditorIntoState();
+        const tpl = D.FAMOUS_GENERALS[Number($('famous-select').value)];
+        targetState.generals.unshift(S.createGeneral(tpl));
+        renderEditor();
+        alert(`已空降名将【${tpl.name}】！请点击底部保存。`);
+      };
+
+      $('btn-reset-zero').onclick = async () => {
+        if (!targetState) return;
+        const who = targetMode === 'turso' ? `云端账号【${targetAccount}】` : '当前本地人物';
+        if (!confirm(`确定将 ${who} 重置为从 0 开始（保留账号密码，城池/武将/爵位/道具全部清零重开）？`)) return;
+        const fresh = S.createNewGame(targetState.lordName, targetState.faction);
+        if (targetMode === 'turso') {
+          const res = await C.adminResetPlayer(targetAccount, fresh);
+          alert(res.msg);
+          if (res.ok) { targetState = fresh; activeCityIdx = 0; renderEditor(); }
+        } else {
+          S.setState(fresh);
+          targetState = fresh;
+          activeCityIdx = 0;
+          renderEditor();
+          alert('🔄 已将本机存档重置为从 0 开始！');
+        }
+      };
+
+      $('btn-delete-player').onclick = async () => {
+        if (!targetState) return;
+        const who = targetMode === 'turso' ? `云端账号【${targetAccount}】` : '当前本地人物';
+        if (!confirm(`⚠️ 危险操作：确定永久删除 ${who} 的全部资料？删除后不可恢复！`)) return;
+        if (targetMode === 'turso') {
+          const res = await C.adminDeletePlayer(targetAccount);
+          alert(res.msg);
+          if (res.ok) {
+            targetState = null;
+            $('editor-area').classList.add('hidden');
+            $('btn-fetch-turso').click();
+          }
+        } else {
+          S.clearSave();
+          C.clearCreds();
+          targetState = null;
+          $('editor-area').classList.add('hidden');
+          alert('🗑️ 已永久删除本地人物存档！');
+        }
+      };
+
+      $('btn-save-changes').onclick = async () => {
+        collectEditorIntoState();
+        if (targetMode === 'turso') {
+          const res = await C.adminSavePlayer(targetAccount, targetState);
+          alert(res.msg);
+        } else {
+          S.setState(targetState);
+          alert('✅ 已保存至本机 localStorage！返回游戏刷新即可生效。');
+        }
+      };
+    })();
+  </script>
+</body>
+</html>
