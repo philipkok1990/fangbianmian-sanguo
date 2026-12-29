@@ -1,4 +1,4 @@
-// 《方便面三国》启动入口、主循环与 Turso 云端自动同步
+// 《方便面三国》现实时间同步主循环与 Turso 云端自动同步
 (function () {
   const S = window.FM.STATE;
   const E = window.FM.ENGINE;
@@ -9,36 +9,32 @@
 
   const existing = S.load();
   if (existing) {
+    // 立刻补算离线期间的所有资源、建造、征兵、行军、NPC自动化！
+    E.tick();
+    S.save();
     UI.enterGame();
   } else {
     UI.showSetup();
   }
 
-  // 主循环：0.5 秒流畅刷新；每 10 秒写 localStorage；每 30 秒自动同步 Turso 云端
-  let lastNow = Date.now();
-  let localSaveTimer = 0;
-  let cloudSyncTimer = 0;
+  let localSaveTick = 0;
+  let cloudSyncTick = 0;
 
   setInterval(() => {
-    const now = Date.now();
-    const realDelta = Math.min(5, (now - lastNow) / 1000);
-    lastNow = now;
+    if (!S.get()) return;
+    E.tick();
+    UI.updateTopbar();
 
-    if (S.get()) {
-      E.tick(realDelta);
-      UI.updateTopbar();
-
-      localSaveTimer += realDelta;
-      if (localSaveTimer >= 10) {
-        localSaveTimer = 0;
-        S.save();
-      }
-
-      cloudSyncTimer += realDelta;
-      if (cloudSyncTimer >= 30 && C.getCreds()) {
-        cloudSyncTimer = 0;
-        C.uploadState(S.get()).then(() => UI.updateTopbar());
-      }
+    localSaveTick++;
+    if (localSaveTick >= 10) {
+      localSaveTick = 0;
+      S.save();
     }
-  }, 500);
+
+    cloudSyncTick++;
+    if (cloudSyncTick >= 30 && C.getCreds()) {
+      cloudSyncTick = 0;
+      C.uploadState(S.get()).then(() => UI.updateTopbar());
+    }
+  }, 1000);
 })();
