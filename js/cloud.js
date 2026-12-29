@@ -86,6 +86,33 @@ window.FM.CLOUD = (function () {
     return rows;
   }
 
+  // 严格注册新账号（账号重复则拒绝，确保多玩家隔离）
+  async function registerAccount(account, pin, stateObj) {
+    const acc = (account || '').trim().toLowerCase();
+    if (!acc || acc.length < 3 || acc.length > 24 || !/^[a-z0-9_]+$/.test(acc)) {
+      return { ok: false, msg: '账号须为 3~24 位字母、数字或下划线' };
+    }
+    if (!pin || pin.length < 4) {
+      return { ok: false, msg: '密码长度至少为 4 位' };
+    }
+    const pinHash = hashPin(acc, pin);
+    syncStatus = 'syncing';
+    try {
+      const existing = await execSQL('SELECT account FROM fm_saves WHERE account = ?', [acc]);
+      if (existing.length > 0) {
+        syncStatus = 'idle';
+        return { ok: false, msg: `账号【${acc}】已被注册，请更换账号或直接登录！` };
+      }
+      setCreds(acc, pinHash);
+      const res = await uploadState(stateObj);
+      if (res.ok) res.msg = `🎉 注册成功！账号【${acc}】已保存至云端数据库！`;
+      return res;
+    } catch (e) {
+      syncStatus = 'offline';
+      return { ok: false, msg: '连接云端数据库失败：' + e.message };
+    }
+  }
+
   // 注册或绑定云端账号并上传当前存档
   async function registerAndUpload(account, pin, stateObj) {
     const acc = (account || '').trim().toLowerCase();
@@ -199,6 +226,215 @@ window.FM.CLOUD = (function () {
     }
   }
 
+  // GM 后台：拉取所有玩家完整存档列表
+  async function adminListAllSaves() {
+    try {
+      const rows = await execSQL(
+        'SELECT account, lord_name, faction, total_pop, max_bandit, cities_count, unified, save_json, updated_at FROM fm_saves ORDER BY updated_at DESC LIMIT 100',
+        []
+      );
+      return { ok: true, rows };
+    } catch (e) {
+      return { ok: false, rows: [], msg: e.message };
+    }
+  }
+
+  // GM 后台：直接写回指定玩家存档
+  async function adminSavePlayer(account, stateObj) {
+    try {
+      const totalPop = stateObj.cities.reduce((sum, c) => {
+        let p = 10;
+        c.fields.forEach(f => { p += f.level * 2; });
+        Object.keys(c.buildings).forEach(k => { p += (c.buildings[k] || 0) * 2; });
+        return sum + p;
+      }, 0) + (stateObj.popBonus || 0);
+      const maxBandit = (stateObj.stats && stateObj.stats.maxBanditLv) || 0;
+      const citiesCount = (stateObj.cities && stateObj.cities.length) || 1;
+      const unified = stateObj.stats && stateObj.stats.unified ? 1 : 0;
+      const now = Date.now();
+      await execSQL(
+        `UPDATE fm_saves SET lord_name=?, faction=?, total_pop=?, max_bandit=?, cities_count=?, unified=?, save_json=?, updated_at=? WHERE account=?`,
+        [stateObj.lordName, stateObj.faction, totalPop, maxBandit, citiesCount, unified, JSON.stringify(stateObj), now, account]
+      );
+      return { ok: true, msg: `✅ 已将【${stateObj.lordName}】修改写回 Turso 云端！` };
+    } catch (e) {
+      return { ok: false, msg: '写入失败：' + e.message };
+    }
+  }
+
+  // ===== 多人共享 20x20 世界地图 (400格) API =====
+  let mapCache = null;
+
+  async function fetchWorldMap(force) {
+    if (mapCache && !force) return { ok: true, tiles: mapCache };
+    try {
+      const rows = await execSQL('SELECT * FROM fm_world_map ORDER BY id ASC', []);
+      mapCache = rows;
+      return { ok: true, tiles: rows };
+    } catch (e) {
+      return { ok: false, tiles: mapCache || [], msg: e.message };
+    }
+  }
+
+  async function updateMapTile(tileId, patch) {
+    try {
+      const sets = [];
+      const args = [];
+      Object.keys(patch).forEach(k => { sets.push(`${k} = ?`); args.push(patch[k]); });
+      sets.push('updated_at = ?');
+      args.push(Date.now());
+      args.push(tileId);
+      await execSQL(`UPDATE fm_world_map SET ${sets.join(', ')} WHERE id = ?`, args);
+      if (mapCache) {
+        const t = mapCache.find(x => x.id === tileId);
+        if (t) Object.assign(t, patch, { updated_at: Date.now() });
+      }
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, msg: e.message };
+    }
+  }
+
+  async function claimStartingTile(account, lordName, faction, cityName) {
+    try {
+      const rows = await execSQL("SELECT id, x, y FROM fm_world_map WHERE tile_type = 'empty' LIMIT 1", []);
+      if (!rows.length) return { ok: false };
+      const t = rows[0];
+      await updateMapTile(t.id, {
+        tile_type: 'player_city',
+        sub_type: 'capital',
+        name: cityName,
+        level: 1,
+        owner_account: account,
+        owner_name: lordName,
+        faction,
+        defense: 1200,
+        layout: '4-4-6'
+      });
+      return { ok: true, tileId: t.id, x: t.x, y: t.y };
+    } catch (e) {
+      return { ok: false, msg: e.message };
+    }
+  }
+
+  // GM 后台：永久删除指定账号及释放其在大地图的领地
+  async function adminDeletePlayer(account) {
+    try {
+      await execSQL('DELETE FROM fm_saves WHERE account = ?', [account]);
+      await execSQL(
+        "UPDATE fm_world_map SET tile_type='empty', sub_type='plain', name='可建城空地(4-4-6)', level=1, owner_account='', owner_name='无主', faction='none', defense=0, updated_at=? WHERE owner_account=? AND tile_type='player_city'",
+        [Date.now(), account]
+      );
+      await execSQL(
+        "UPDATE fm_world_map SET owner_account='', owner_name='山贼守军', faction='npc', updated_at=? WHERE owner_account=? AND tile_type='resource'",
+        [Date.now(), account]
+      );
+      mapCache = null;
+      return { ok: true, msg: `🗑️ 已永久删除账号【${account}】并释放其大地图领地！` };
+    } catch (e) {
+      return { ok: false, msg: '删除失败：' + e.message };
+    }
+  }
+
+  // GM 后台：将指定账号重置为从 0 开始（保留账号密码，释放多城领地）
+  async function adminResetPlayer(account, freshState) {
+    try {
+      await execSQL(
+        "UPDATE fm_world_map SET tile_type='empty', sub_type='plain', name='可建城空地(4-4-6)', level=1, owner_account='', owner_name='无主', faction='none', defense=0, updated_at=? WHERE owner_account=? AND tile_type='player_city'",
+        [Date.now(), account]
+      );
+      await execSQL(
+        "UPDATE fm_world_map SET owner_account='', owner_name='山贼守军', faction='npc', updated_at=? WHERE owner_account=? AND tile_type='resource'",
+        [Date.now(), account]
+      );
+      const t = await claimStartingTile(account, freshState.lordName, freshState.faction, freshState.cities[0].name);
+      if (t && t.ok) freshState.cities[0].mapTileId = t.tileId;
+      mapCache = null;
+      const res = await adminSavePlayer(account, freshState);
+      if (res.ok) res.msg = `🔄 已将账号【${account}】完全重置为从 0 开始！`;
+      return res;
+    } catch (e) {
+      return { ok: false, msg: '重置失败：' + e.message };
+    }
+  }
+
+  // ===== Turso 全服世界 BOSS（共享血条 + 伤害排行） =====
+  async function fetchWorldBoss() {
+    const dayKey = window.FM.STATE.getTodayStr();
+    const tpl = window.FM.EXT.getTodayBossTemplate();
+    try {
+      const rows = await execSQL('SELECT * FROM fm_world_boss WHERE day_key = ?', [dayKey]);
+      if (rows.length > 0) {
+        const b = rows[0];
+        b.dmgMap = JSON.parse(b.dmg_json || '{}');
+        return { ok: true, boss: b };
+      }
+      await execSQL(
+        'INSERT OR IGNORE INTO fm_world_boss (day_key, boss_name, boss_class, max_hp, cur_hp, dmg_json, updated_at) VALUES (?,?,?,?,?,?,?)',
+        [dayKey, tpl.name, tpl.bossClass, tpl.maxHp, tpl.maxHp, '{}', Date.now()]
+      );
+      return {
+        ok: true,
+        boss: { day_key: dayKey, boss_name: tpl.name, boss_class: tpl.bossClass, max_hp: tpl.maxHp, cur_hp: tpl.maxHp, dmgMap: {} }
+      };
+    } catch (e) {
+      return {
+        ok: false,
+        boss: { day_key: dayKey, boss_name: tpl.name, boss_class: tpl.bossClass, max_hp: tpl.maxHp, cur_hp: tpl.maxHp, dmgMap: {} },
+        msg: e.message
+      };
+    }
+  }
+
+  async function attackWorldBossCloud(lordName, faction, damage) {
+    const res = await fetchWorldBoss();
+    const b = res.boss;
+    const newHp = Math.max(0, b.cur_hp - damage);
+    const dmgMap = b.dmgMap || {};
+    const cur = dmgMap[lordName] || { dmg: 0, faction };
+    cur.dmg += damage;
+    dmgMap[lordName] = cur;
+    try {
+      await execSQL(
+        'UPDATE fm_world_boss SET cur_hp = ?, dmg_json = ?, updated_at = ? WHERE day_key = ?',
+        [newHp, JSON.stringify(dmgMap), Date.now(), b.day_key]
+      );
+      b.cur_hp = newHp;
+      b.dmgMap = dmgMap;
+      return { ok: true, boss: b, killed: newHp === 0 && b.cur_hp >= 0 };
+    } catch (e) {
+      return { ok: false, boss: b, msg: e.message };
+    }
+  }
+
+  // ===== Turso 全服公屏聊天 & 欧皇喜报 =====
+  async function fetchGlobalChat() {
+    try {
+      const rows = await execSQL('SELECT * FROM fm_chat ORDER BY id DESC LIMIT 30', []);
+      return { ok: true, messages: rows };
+    } catch (e) {
+      return { ok: false, messages: [], msg: e.message };
+    }
+  }
+
+  async function sendGlobalChat(lordName, faction, content, msgType) {
+    const creds = getCreds();
+    const acc = creds ? creds.account : 'guest';
+    const clean = (content || '').trim().slice(0, 120);
+    if (!clean) return { ok: false, msg: '请输入聊天内容' };
+    try {
+      await execSQL(
+        'INSERT INTO fm_chat (account, lord_name, faction, msg_type, content, created_at) VALUES (?,?,?,?,?,?)',
+        [acc, lordName, faction, msgType || 'chat', clean, Date.now()]
+      );
+      return { ok: true, msg: '已发送至全服公屏' };
+    } catch (e) {
+      return { ok: false, msg: '发送失败：' + e.message };
+    }
+  }
+
+  function getCachedMap() { return mapCache || []; }
+
   function getStatus() {
     return { syncStatus, lastSyncAt, creds: getCreds() };
   }
@@ -206,10 +442,23 @@ window.FM.CLOUD = (function () {
   return {
     getCreds,
     clearCreds,
+    registerAccount,
     registerAndUpload,
     loginAndDownload,
     uploadState,
     fetchLeaderboard,
+    adminListAllSaves,
+    adminSavePlayer,
+    adminDeletePlayer,
+    adminResetPlayer,
+    fetchWorldMap,
+    updateMapTile,
+    claimStartingTile,
+    fetchWorldBoss,
+    attackWorldBossCloud,
+    fetchGlobalChat,
+    sendGlobalChat,
+    getCachedMap,
     getStatus
   };
 })();
